@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gjett Landet - 3D Globe</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background-color: #0b0e14;
+      color: #ffffff;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Container for alle UI-elementer */
+    #ui-container {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: 90%;
+      max-width: 600px;
+    }
+
+    .card {
+      background: rgba(22, 27, 34, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 20px 28px;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+      text-align: center;
+      width: 100%;
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #8b949e;
+      margin-bottom: 15px;
+    }
+
+    .target-country {
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: #58a6ff;
+      text-shadow: 0 0 15px rgba(88, 166, 255, 0.4);
+      margin-bottom: 10px;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: space-around;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    .timer { color: #e3b341; }
+    .score { color: #3fb950; }
+
+    /* Knapper for menyer */
+    button {
+      background-color: #238636;
+      color: white;
+      border: none;
+      padding: 12px 24px;
+      margin: 8px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    
+    button:hover {
+      background-color: #2ea043;
+    }
+
+    button.secondary {
+      background-color: #1f6feb;
+    }
+    button.secondary:hover {
+      background-color: #388bfd;
+    }
+
+    #feedback {
+      font-size: 1.1rem;
+      font-weight: 700;
+      padding: 10px 20px;
+      border-radius: 8px;
+      transition: all 0.2s ease;
+      opacity: 0;
+      transform: translateY(-10px);
+      pointer-events: none;
+    }
+
+    #feedback.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #feedback.wrong {
+      background-color: rgba(248, 81, 73, 0.2);
+      border: 1px solid #f85149;
+      color: #f85149;
+    }
+
+    #feedback.correct {
+      background-color: rgba(63, 185, 80, 0.2);
+      border: 1px solid #3fb950;
+      color: #3fb950;
+    }
+
+    #globeViz {
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+
+  <script src="https://unpkg.com/three"></script>
+  <script src="https://unpkg.com/globe.gl"></script>
+</head>
+<body>
+
+  <div id="ui-container">
+    
+    <!-- Startmeny -->
+    <div id="start-menu" class="card">
+      <h1>Velkommen til Geofind</h1>
+      <p style="margin-bottom: 20px; color: #c9d1d9;">Velg en spillmodus for å starte.</p>
+      <button onclick="startGame('free')" class="secondary">Frimodus</button>
+      <button onclick="startGame('time')">Tidskamp (1 min)</button>
+    </div>
+
+    <!-- Spillgrensesnitt (skjult som standard) -->
+    <div id="game-ui" class="card" style="display: none; pointer-events: none;">
+      <h1 id="mode-title">Finn dette landet:</h1>
+      <div id="target" class="target-country">Laster inn...</div>
+      <div class="stats">
+        <div>Tid: <span id="timer" class="timer">0.0s</span></div>
+        <div>Poeng: <span id="score" class="score">0</span></div>
+      </div>
+    </div>
+
+    <!-- Sluttskjerm (skjult som standard) -->
+    <div id="end-menu" class="card" style="display: none;">
+      <h1>Tiden er ute!</h1>
+      <div class="target-country" style="font-size: 1.8rem; margin: 15px 0;">
+        Total score: <span id="final-score">0</span>
+      </div>
+      <button onclick="showStartMenu()">Spill Igjen</button>
+    </div>
+
+    <div id="feedback"></div>
+  </div>
+
+  <div id="globeViz"></div>
+
+  <script>
+    let countriesData = [];
+    let targetCountry = null;
+    let score = 0;
+    
+    // Variabler for spill-logikk
+    let currentMode = 'free'; 
+    let gameActive = false;
+    
+    // Tidsvariabler
+    let roundStartTime = null; // Tiden for gjeldende land
+    let gameEndTime = null;    // Når spillet avsluttes i Tidskamp
+    let mainTimerInterval = null;
+    let isTransitioning = false;
+
+    // UI Elementer
+    const startMenuEl = document.getElementById('start-menu');
+    const gameUiEl = document.getElementById('game-ui');
+    const endMenuEl = document.getElementById('end-menu');
+    const targetEl = document.getElementById('target');
+    const timerEl = document.getElementById('timer');
+    const scoreEl = document.getElementById('score');
+    const feedbackEl = document.getElementById('feedback');
+    const modeTitleEl = document.getElementById('mode-title');
+    const finalScoreEl = document.getElementById('final-score');
+
+    const countryTranslations = {
+      "Norway": "Norge", "Sweden": "Sverige", "Denmark": "Danmark", "Finland": "Finland",
+      "Germany": "Tyskland", "France": "Frankrike", "Spain": "Spania", "Italy": "Italia",
+      "United Kingdom": "Storbritannia", "United States of America": "USA", "Canada": "Kanada",
+      "Brazil": "Brasil", "Russia": "Russland", "China": "Kina", "Japan": "Japan",
+      "Australia": "Australia", "India": "India", "Egypt": "Egypt", "South Africa": "Sør-Afrika",
+      "Iceland": "Island", "Poland": "Polen", "Ukraine": "Ukraina", "Turkey": "Tyrkia",
+      "Greece": "Hellas", "Portugal": "Portugal", "Netherlands": "Nederland", "Belgium": "Belgia"
+    };
+
+    // Sett opp 3D Globen
+    const world = Globe()
+      (document.getElementById('globeViz'))
+      .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
+      .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+      .polygonSideColor(() => 'rgba(0, 150, 255, 0.15)')
+      .polygonStrokeColor(() => '#58a6ff')
+      .polygonCapColor(d => d === world.hoveredPol ? 'rgba(88, 166, 255, 0.4)' : 'rgba(200, 200, 200, 0.1)')
+      .polygonAltitude(d => d === world.hoveredPol ? 0.03 : 0.01)
+      .onPolygonHover(hoverD => {
+        if (!gameActive) return;
+        world.hoveredPol = hoverD;
+        world.polygonAltitude(d => d === hoverD ? 0.03 : 0.01);
+      })
+      .onPolygonClick(handleCountryClick);
+
+    world.controls().autoRotate = true;
+    world.controls().autoRotateSpeed = 0.5;
+
+    world.controls().addEventListener('start', () => {
+      world.controls().autoRotate = false;
+    });
+
+    // Last inn kartdata
+    fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson')
+      .then(res => res.json())
+      .then(countries => {
+        countriesData = countries.features.filter(d => d.properties.ISO_A2 !== 'AQ');
+        world.polygonsData(countriesData);
+      });
+
+    function getCountryName(feature) {
+      const nameEng = feature.properties.NAME || feature.properties.ADMIN;
+      return countryTranslations[nameEng] || nameEng;
+    }
+
+    // Navigasjon
+    function showStartMenu() {
+      startMenuEl.style.display = 'block';
+      gameUiEl.style.display = 'none';
+      endMenuEl.style.display = 'none';
+      world.controls().autoRotate = true;
+    }
+
+    function startGame(mode) {
+      currentMode = mode;
+      score = 0;
+      scoreEl.innerText = score;
+      gameActive = true;
+
+      startMenuEl.style.display = 'none';
+      endMenuEl.style.display = 'none';
+      gameUiEl.style.display = 'block';
+      
+      if (currentMode === 'time') {
+        modeTitleEl.innerText = "Tidskamp - Finn landet raskt!";
+        gameEndTime = Date.now() + (60 * 1000); // 60 sekunder fra nå
+      } else {
+        modeTitleEl.innerText = "Frimodus - Utforsk i ditt tempo!";
+      }
+
+      startNewRound();
+      
+      clearInterval(mainTimerInterval);
+      mainTimerInterval = setInterval(updateTimer, 100);
+    }
+
+    function endGame() {
+      gameActive = false;
+      clearInterval(mainTimerInterval);
+      gameUiEl.style.display = 'none';
+      endMenuEl.style.display = 'block';
+      finalScoreEl.innerText = score;
+      world.polygonCapColor(d => 'rgba(200, 200, 200, 0.1)');
+    }
+
+    function startNewRound() {
+      if (!gameActive) return;
+
+      const randomIndex = Math.floor(Math.random() * countriesData.length);
+      targetCountry = countriesData[randomIndex];
+      
+      targetEl.innerText = getCountryName(targetCountry);
+      
+      roundStartTime = Date.now();
+      isTransitioning = false;
+    }
+
+    function updateTimer() {
+      if (!gameActive) return;
+
+      if (currentMode === 'time') {
+        const timeLeft = (gameEndTime - Date.now()) / 1000;
+        if (timeLeft <= 0) {
+          timerEl.innerText = "0.0s";
+          endGame();
+        } else {
+          timerEl.innerText = Math.max(0, timeLeft).toFixed(1) + 's';
+        }
+      } else {
+        // I frimodus viser vi bare hvor lang tid man bruker på det nåværende landet
+        const elapsed = (Date.now() - roundStartTime) / 1000;
+        timerEl.innerText = elapsed.toFixed(1) + 's';
+      }
+    }
+
+    function showFeedback(text, type) {
+      feedbackEl.innerText = text;
+      feedbackEl.className = `show ${type}`;
+      
+      setTimeout(() => {
+        if (feedbackEl.className.includes(type)) {
+          feedbackEl.className = '';
+        }
+      }, 2000);
+    }
+
+    function handleCountryClick(polygon) {
+      if (!polygon || isTransitioning || !gameActive) return;
+
+      const clickedName = getCountryName(polygon);
+      const targetName = getCountryName(targetCountry);
+
+      if (polygon === targetCountry) {
+        isTransitioning = true;
+        
+        // Beregn poeng basert på hastighet
+        const timeTaken = (Date.now() - roundStartTime) / 1000;
+        let pointsEarned = 1000 - Math.floor(timeTaken * 50);
+        if (pointsEarned < 100) pointsEarned = 100; // Minimum 100 poeng
+        
+        score += pointsEarned;
+        scoreEl.innerText = score;
+        
+        world.polygonCapColor(d => d === polygon ? 'rgba(63, 185, 80, 0.8)' : 'rgba(200, 200, 200, 0.1)');
+        showFeedback(`Riktig! +${pointsEarned} poeng`, 'correct');
+
+        setTimeout(() => {
+          world.polygonCapColor(d => 'rgba(200, 200, 200, 0.1)');
+          startNewRound();
+        }, 1200);
+
+      } else {
+        // Trekk fra 100 poeng for feil svar for å gjøre det utfordrende
+        score = Math.max(0, score - 100);
+        scoreEl.innerText = score;
+        
+        world.polygonCapColor(d => d === polygon ? 'rgba(248, 81, 73, 0.8)' : 'rgba(200, 200, 200, 0.1)');
+        showFeedback(`Feil! Du trykket på ${clickedName}. -100 poeng!`, 'wrong');
+
+        setTimeout(() => {
+          world.polygonCapColor(d => d === world.hoveredPol ? 'rgba(88, 166, 255, 0.4)' : 'rgba(200, 200, 200, 0.1)');
+        }, 1000);
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      world.width(window.innerWidth);
+      world.height(window.innerHeight);
+    });
+  </script>
+</body>
+</html>
