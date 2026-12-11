@@ -13,7 +13,7 @@ Interactive 3D globe game for learning where countries are: the player clicks th
 ## Where things are
 
 - Current version: `index.html`. New work goes here.
-- `V.1.2.HTML`, `Geofind.html` (v1) and `gemini-code-1787296417959.html` (a copy of `V.1.2.HTML`) are reference only: reuse good code from them, but never develop in them.
+- `V.1.2.HTML` and `Geofind.html` (v1) are reference only: reuse good code from them, but never develop in them.
 
 ## Running and verifying
 

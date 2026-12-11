@@ -29,7 +29,7 @@ Pick a region and a mode, then click the country named at the top of the screen.
 
 ## Older versions
 
-`V.1.2.HTML`, `Geofind.html` (v1) and `gemini-code-1787296417959.html` (a copy of V.1.2) are earlier versions, kept for reference.
+`V.1.2.HTML` and `Geofind.html` (v1) are earlier versions, kept for reference.
 
 ## For developers
 
