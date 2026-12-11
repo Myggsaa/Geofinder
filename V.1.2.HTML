@@ -20,7 +20,6 @@
       width: 100vw;
     }
 
-    /* Container for alle UI-elementer */
     #ui-container {
       position: absolute;
       top: 20px;
@@ -54,6 +53,13 @@
       margin-bottom: 15px;
     }
 
+    .round-info {
+      font-size: 0.9rem;
+      color: #8b949e;
+      margin-bottom: 5px;
+      font-weight: bold;
+    }
+
     .target-country {
       font-size: 2.2rem;
       font-weight: 800;
@@ -75,7 +81,26 @@
     .timer { color: #e3b341; }
     .score { color: #3fb950; }
 
-    /* Knapper for menyer */
+    /* Stil for nedtrekksmeny */
+    .menu-group {
+      margin: 15px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    select {
+      background-color: #0d1117;
+      color: white;
+      border: 1px solid #30363d;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 1rem;
+      width: 200px;
+      cursor: pointer;
+    }
+
     button {
       background-color: #238636;
       color: white;
@@ -89,16 +114,9 @@
       transition: background-color 0.2s;
     }
     
-    button:hover {
-      background-color: #2ea043;
-    }
-
-    button.secondary {
-      background-color: #1f6feb;
-    }
-    button.secondary:hover {
-      background-color: #388bfd;
-    }
+    button:hover { background-color: #2ea043; }
+    button.secondary { background-color: #1f6feb; }
+    button.secondary:hover { background-color: #388bfd; }
 
     #feedback {
       font-size: 1.1rem;
@@ -128,6 +146,36 @@
       color: #3fb950;
     }
 
+    /* Nytt design for poenghistorikk */
+    .history-container {
+      margin-top: 15px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      max-height: 130px;
+      overflow-y: auto;
+      text-align: left;
+    }
+
+    .history-title {
+      font-size: 0.85rem;
+      color: #8b949e;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+      letter-spacing: 1px;
+    }
+
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+      font-size: 0.95rem;
+    }
+
+    .history-country { color: #c9d1d9; }
+    .history-points { color: #3fb950; font-weight: bold; }
+    .history-points.negative { color: #f85149; }
+
     #globeViz {
       width: 100vw;
       height: 100vh;
@@ -144,24 +192,41 @@
     <!-- Startmeny -->
     <div id="start-menu" class="card">
       <h1>Velkommen til Geofind</h1>
-      <p style="margin-bottom: 20px; color: #c9d1d9;">Velg en spillmodus for å starte.</p>
+      <div class="menu-group">
+        <label for="rounds-select" style="color: #c9d1d9;">Hvor mange land vil du gjette?</label>
+        <select id="rounds-select">
+          <option value="5">5 land</option>
+          <option value="10">10 land</option>
+          <option value="15">15 land</option>
+          <option value="20">20 land</option>
+          <option value="all">Alle land</option>
+        </select>
+      </div>
       <button onclick="startGame('free')" class="secondary">Frimodus</button>
       <button onclick="startGame('time')">Tidskamp (1 min)</button>
     </div>
 
-    <!-- Spillgrensesnitt (skjult som standard) -->
-    <div id="game-ui" class="card" style="display: none; pointer-events: none;">
+    <!-- Spillgrensesnitt -->
+    <div id="game-ui" class="card" style="display: none; pointer-events: auto;">
       <h1 id="mode-title">Finn dette landet:</h1>
+      <div id="round-counter" class="round-info">Runde 1 av 5</div>
       <div id="target" class="target-country">Laster inn...</div>
+      
       <div class="stats">
         <div>Tid: <span id="timer" class="timer">0.0s</span></div>
         <div>Poeng: <span id="score" class="score">0</span></div>
       </div>
+
+      <!-- Container for poenghistorikk underveis -->
+      <div class="history-container">
+        <div class="history-title">Historikk</div>
+        <div id="history-list"></div>
+      </div>
     </div>
 
-    <!-- Sluttskjerm (skjult som standard) -->
-    <div id="end-menu" class="card" style="display: none;">
-      <h1>Tiden er ute!</h1>
+    <!-- Sluttskjerm -->
+    <div id="end-menu" class="card" style="display: none; pointer-events: auto;">
+      <h1 id="end-title">Ferdig!</h1>
       <div class="target-country" style="font-size: 1.8rem; margin: 15px 0;">
         Total score: <span id="final-score">0</span>
       </div>
@@ -178,13 +243,16 @@
     let targetCountry = null;
     let score = 0;
     
-    // Variabler for spill-logikk
+    // Konfigurasjon og spill-tilstand
     let currentMode = 'free'; 
     let gameActive = false;
+    let totalRounds = 5;
+    let currentRound = 1;
+    let unplayedCountries = [];
     
     // Tidsvariabler
-    let roundStartTime = null; // Tiden for gjeldende land
-    let gameEndTime = null;    // Når spillet avsluttes i Tidskamp
+    let roundStartTime = null; 
+    let gameEndTime = null;    
     let mainTimerInterval = null;
     let isTransitioning = false;
 
@@ -198,6 +266,10 @@
     const feedbackEl = document.getElementById('feedback');
     const modeTitleEl = document.getElementById('mode-title');
     const finalScoreEl = document.getElementById('final-score');
+    const roundsSelectEl = document.getElementById('rounds-select');
+    const roundCounterEl = document.getElementById('round-counter');
+    const historyListEl = document.getElementById('history-list');
+    const endTitleEl = document.getElementById('end-title');
 
     const countryTranslations = {
       "Norway": "Norge", "Sweden": "Sverige", "Denmark": "Danmark", "Finland": "Finland",
@@ -209,7 +281,6 @@
       "Greece": "Hellas", "Portugal": "Portugal", "Netherlands": "Nederland", "Belgium": "Belgia"
     };
 
-    // Sett opp 3D Globen
     const world = Globe()
       (document.getElementById('globeViz'))
       .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-night.jpg')
@@ -227,12 +298,8 @@
 
     world.controls().autoRotate = true;
     world.controls().autoRotateSpeed = 0.5;
+    world.controls().addEventListener('start', () => { world.controls().autoRotate = false; });
 
-    world.controls().addEventListener('start', () => {
-      world.controls().autoRotate = false;
-    });
-
-    // Last inn kartdata
     fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson')
       .then(res => res.json())
       .then(countries => {
@@ -245,7 +312,6 @@
       return countryTranslations[nameEng] || nameEng;
     }
 
-    // Navigasjon
     function showStartMenu() {
       startMenuEl.style.display = 'block';
       gameUiEl.style.display = 'none';
@@ -256,45 +322,88 @@
     function startGame(mode) {
       currentMode = mode;
       score = 0;
+      currentRound = 1;
       scoreEl.innerText = score;
-      gameActive = true;
+      historyListEl.innerHTML = ''; // Nullstill historikk
+      
+      // Sett antall runder fra menyen
+      const selectedRounds = roundsSelectEl.value;
+      if (selectedRounds === 'all') {
+        totalRounds = countriesData.length;
+      } else {
+        totalRounds = parseInt(selectedRounds);
+      }
 
+      // Klon listen over land slik at vi kan fjerne de vi har spilt
+      unplayedCountries = [...countriesData];
+      
+      gameActive = true;
       startMenuEl.style.display = 'none';
       endMenuEl.style.display = 'none';
       gameUiEl.style.display = 'block';
       
       if (currentMode === 'time') {
         modeTitleEl.innerText = "Tidskamp - Finn landet raskt!";
-        gameEndTime = Date.now() + (60 * 1000); // 60 sekunder fra nå
+        gameEndTime = Date.now() + (60 * 1000); 
       } else {
         modeTitleEl.innerText = "Frimodus - Utforsk i ditt tempo!";
       }
 
       startNewRound();
-      
       clearInterval(mainTimerInterval);
       mainTimerInterval = setInterval(updateTimer, 100);
     }
 
-    function endGame() {
+    function endGame(reason) {
       gameActive = false;
       clearInterval(mainTimerInterval);
       gameUiEl.style.display = 'none';
       endMenuEl.style.display = 'block';
       finalScoreEl.innerText = score;
+      
+      if (reason === 'time') {
+        endTitleEl.innerText = "Tiden er ute!";
+      } else {
+        endTitleEl.innerText = "Du fullførte alle rundene!";
+      }
+      
       world.polygonCapColor(d => 'rgba(200, 200, 200, 0.1)');
     }
 
     function startNewRound() {
-      if (!gameActive) return;
+      if (!gameActive || unplayedCountries.length === 0) return;
 
-      const randomIndex = Math.floor(Math.random() * countriesData.length);
-      targetCountry = countriesData[randomIndex];
+      // Oppdater UI for rundeteller
+      if (roundsSelectEl.value === 'all') {
+        roundCounterEl.innerText = `Runde ${currentRound} av ${countriesData.length}`;
+      } else {
+        roundCounterEl.innerText = `Runde ${currentRound} av ${totalRounds}`;
+      }
+
+      // Velg et tilfeldig land fra de som ikke er spilt enda
+      const randomIndex = Math.floor(Math.random() * unplayedCountries.length);
+      targetCountry = unplayedCountries[randomIndex];
       
       targetEl.innerText = getCountryName(targetCountry);
       
       roundStartTime = Date.now();
       isTransitioning = false;
+    }
+
+    function addHistoryItem(countryName, points) {
+      const item = document.createElement('div');
+      item.className = 'history-item';
+      
+      const pointClass = points > 0 ? 'history-points' : 'history-points negative';
+      const pointText = points > 0 ? `+${points}` : `${points}`;
+
+      item.innerHTML = `
+        <span class="history-country">${currentRound}. ${countryName}</span>
+        <span class="${pointClass}">${pointText}</span>
+      `;
+      
+      // Legg til øverst i listen slik at nyeste alltid er synlig på topp
+      historyListEl.prepend(item);
     }
 
     function updateTimer() {
@@ -304,12 +413,11 @@
         const timeLeft = (gameEndTime - Date.now()) / 1000;
         if (timeLeft <= 0) {
           timerEl.innerText = "0.0s";
-          endGame();
+          endGame('time');
         } else {
           timerEl.innerText = Math.max(0, timeLeft).toFixed(1) + 's';
         }
       } else {
-        // I frimodus viser vi bare hvor lang tid man bruker på det nåværende landet
         const elapsed = (Date.now() - roundStartTime) / 1000;
         timerEl.innerText = elapsed.toFixed(1) + 's';
       }
@@ -335,26 +443,44 @@
       if (polygon === targetCountry) {
         isTransitioning = true;
         
-        // Beregn poeng basert på hastighet
+        // Beregn poeng
         const timeTaken = (Date.now() - roundStartTime) / 1000;
         let pointsEarned = 1000 - Math.floor(timeTaken * 50);
-        if (pointsEarned < 100) pointsEarned = 100; // Minimum 100 poeng
+        if (pointsEarned < 100) pointsEarned = 100;
         
         score += pointsEarned;
         scoreEl.innerText = score;
+        
+        // Legg til i historikk
+        addHistoryItem(targetName, pointsEarned);
+
+        // Fjern landet fra arrayen slik at det ikke dukker opp igjen
+        const index = unplayedCountries.indexOf(targetCountry);
+        if (index > -1) {
+          unplayedCountries.splice(index, 1);
+        }
         
         world.polygonCapColor(d => d === polygon ? 'rgba(63, 185, 80, 0.8)' : 'rgba(200, 200, 200, 0.1)');
         showFeedback(`Riktig! +${pointsEarned} poeng`, 'correct');
 
         setTimeout(() => {
           world.polygonCapColor(d => 'rgba(200, 200, 200, 0.1)');
-          startNewRound();
+          
+          // Sjekk om spillet er ferdig
+          if (currentRound >= totalRounds || unplayedCountries.length === 0) {
+            endGame('rounds');
+          } else {
+            currentRound++;
+            startNewRound();
+          }
         }, 1200);
 
       } else {
-        // Trekk fra 100 poeng for feil svar for å gjøre det utfordrende
         score = Math.max(0, score - 100);
         scoreEl.innerText = score;
+        
+        // Legg til et lite minus-element i historikken ved feil (valgfritt)
+        addHistoryItem(`Bom på ${clickedName}`, -100);
         
         world.polygonCapColor(d => d === polygon ? 'rgba(248, 81, 73, 0.8)' : 'rgba(200, 200, 200, 0.1)');
         showFeedback(`Feil! Du trykket på ${clickedName}. -100 poeng!`, 'wrong');
